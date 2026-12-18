@@ -6,7 +6,8 @@
 #   sudo /bin/bash -c "$(curl -fsSL https://download.linkiir.com/grid-linux.sh)"
 #
 # Checks the host can run the native package (Linux, x64, systemd, glibc
-# 2.38+), downloads the package from the latest GitHub release, checks it
+# 2.38+), installs git if it is missing (the Grid needs it), downloads the
+# package from the latest GitHub release, checks it
 # against the release's SHA256SUMS, and runs the package's own install.sh,
 # which installs Linkiir as systemd services under /opt/linkiir, /etc/linkiir,
 # /var/lib/linkiir and /var/log/linkiir.
@@ -84,6 +85,27 @@ if [ -f /opt/linkiir/compose.yaml ]; then
 fi
 if [ -f /etc/linkiir/config.ini ]; then
     die "Linkiir is already installed on this machine. To upgrade it, follow https://help.linkiir.com/docs/administration/upgrades"
+fi
+
+# The Grid needs git: each user's edits live in their own git clone of a
+# project, so without it no project's workflows open. The native package does
+# not ship git, and install.sh up to 1.3.0 only warns when it is missing, which
+# scrolls past unread. Install it here, after the checks that can still refuse
+# the host, so a refused host is left untouched.
+if ! command -v git >/dev/null 2>&1; then
+    say "Installing git (Linkiir Grid needs it)"
+    if command -v apt-get >/dev/null 2>&1; then
+        apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git || true
+    elif command -v dnf >/dev/null 2>&1; then
+        dnf install -y -q git || true
+    elif command -v yum >/dev/null 2>&1; then
+        yum install -y -q git || true
+    elif command -v zypper >/dev/null 2>&1; then
+        zypper --non-interactive --quiet install git || true
+    fi
+    command -v git >/dev/null 2>&1 || die "git is required and could not be installed.
+  Install git with your package manager, then run the install again:
+    $INSTALL_CMD"
 fi
 
 # --- Version ---------------------------------------------------------------
